@@ -551,6 +551,51 @@
           </div>
         </div>
 
+        <!-- Virtual Folder & Breadcrumb Navigation -->
+        <div
+          id="folderNavContainer"
+          style="
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            padding: 0.6rem 0.85rem;
+            margin-bottom: 0.75rem;
+          "
+        >
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              flex-wrap: wrap;
+              gap: 0.5rem;
+            "
+          >
+            <div style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem">
+              <span style="color: var(--text-muted)">📁 Path:</span>
+              <span id="folderBreadcrumbs" style="display: flex; align-items: center; gap: 0.25rem">
+                <span
+                  style="cursor: pointer; color: var(--accent); font-weight: 500"
+                  onclick="navigateToFolder('')"
+                  >Root</span
+                >
+              </span>
+            </div>
+            <button
+              id="folderUpBtn"
+              class="btn-sm btn-secondary"
+              onclick="navigateUpFolder()"
+              style="display: none; padding: 0.2rem 0.6rem; font-size: 0.75rem"
+            >
+              ⬆ Up Directory
+            </button>
+          </div>
+          <div
+            id="subfolderList"
+            style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.5rem"
+          ></div>
+        </div>
+
         <!-- Filter Tabs -->
         <div class="filter-bar">
           <button class="filter-btn active" onclick="setCategoryFilter('')">All</button>
@@ -620,6 +665,74 @@
             Loading media items...
           </li>
         </ul>
+
+        <!-- Pagination Controls -->
+        <div
+          id="paginationBar"
+          style="
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 1rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            flex-wrap: wrap;
+            gap: 0.5rem;
+          "
+        >
+          <div style="display: flex; align-items: center; gap: 0.75rem">
+            <span id="pageInfoText">Showing 0 items</span>
+            <div style="display: flex; align-items: center; gap: 0.35rem">
+              <label for="pageSizeSelect" style="font-size: 0.8rem">Per page:</label>
+              <select
+                id="pageSizeSelect"
+                onchange="handlePageSizeChange(this.value)"
+                style="
+                  padding: 0.25rem 0.5rem;
+                  background: #334155;
+                  border: 1px solid var(--border);
+                  border-radius: 0.35rem;
+                  color: var(--text);
+                  font-size: 0.8rem;
+                  cursor: pointer;
+                  outline: none;
+                "
+              >
+                <option value="10">10</option>
+                <option value="25" selected>25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.5rem; align-items: center">
+            <button
+              id="prevPageBtn"
+              class="btn-sm btn-secondary"
+              onclick="handlePrevPage()"
+              disabled
+              style="padding: 0.35rem 0.8rem; font-size: 0.8rem"
+            >
+              ◀ Previous
+            </button>
+            <span
+              id="pageNumberDisplay"
+              style="font-size: 0.8rem; font-weight: 500; color: var(--text)"
+              >Page 1</span
+            >
+            <button
+              id="nextPageBtn"
+              class="btn-sm btn-secondary"
+              onclick="handleNextPage()"
+              disabled
+              style="padding: 0.35rem 0.8rem; font-size: 0.8rem"
+            >
+              Next ▶
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Metadata Inspector Modal -->
@@ -1043,8 +1156,14 @@
 
       function setCategoryFilter(cat) {
         currentFilter = cat;
+        currentPrefix = '';
+        currentPage = 1;
+        tokenStack = [];
+        currentContinuationToken = null;
         document.querySelectorAll('.filter-btn').forEach((btn) => btn.classList.remove('active'));
-        event.target.classList.add('active');
+        if (window.event && window.event.target) {
+          window.event.target.classList.add('active');
+        }
         loadMediaList();
       }
 
@@ -1097,17 +1216,107 @@
       }
 
       let rawMediaItems = [];
+      let rawFolders = [];
       let searchQuery = '';
       let currentSort = 'newest';
+      let currentPrefix = '';
+      let currentPage = 1;
+      let pageSize = 25;
+      let tokenStack = [];
+      let currentContinuationToken = null;
+      let nextContinuationToken = null;
+      let hasMoreItems = false;
 
       function handleSearch(val) {
-        searchQuery = (val || '').trim().toLowerCase();
-        renderMediaList();
+        searchQuery = (val || '').trim();
+        currentPage = 1;
+        tokenStack = [];
+        currentContinuationToken = null;
+        loadMediaList();
       }
 
       function handleSort(val) {
         currentSort = val;
-        renderMediaList();
+        currentPage = 1;
+        tokenStack = [];
+        currentContinuationToken = null;
+        loadMediaList();
+      }
+
+      function handlePageSizeChange(val) {
+        pageSize = parseInt(val, 10) || 25;
+        currentPage = 1;
+        tokenStack = [];
+        currentContinuationToken = null;
+        loadMediaList();
+      }
+
+      function handleNextPage() {
+        if (!hasMoreItems || !nextContinuationToken) return;
+        tokenStack.push(currentContinuationToken);
+        currentPage++;
+        loadMediaList(nextContinuationToken);
+      }
+
+      function handlePrevPage() {
+        if (tokenStack.length === 0) return;
+        const prevToken = tokenStack.pop();
+        currentPage = Math.max(1, currentPage - 1);
+        loadMediaList(prevToken);
+      }
+
+      function navigateToFolder(prefix) {
+        currentPrefix = prefix;
+        currentPage = 1;
+        tokenStack = [];
+        currentContinuationToken = null;
+        loadMediaList();
+      }
+
+      function navigateUpFolder() {
+        if (!currentPrefix) return;
+        const trimmed = currentPrefix.replace(/\/$/, '');
+        const parts = trimmed.split('/');
+        parts.pop();
+        currentPrefix = parts.length > 0 ? parts.join('/') + '/' : '';
+        currentPage = 1;
+        tokenStack = [];
+        currentContinuationToken = null;
+        loadMediaList();
+      }
+
+      function updateFolderUI() {
+        const breadcrumbEl = document.getElementById('folderBreadcrumbs');
+        const upBtn = document.getElementById('folderUpBtn');
+        const subfolderEl = document.getElementById('subfolderList');
+
+        let breadcrumbHtml = `<span style="cursor: pointer; color: ${!currentPrefix ? 'var(--accent)' : '#94a3b8'}; font-weight: ${!currentPrefix ? '600' : '400'};" onclick="navigateToFolder('')">Root</span>`;
+        if (currentPrefix) {
+          const parts = currentPrefix.replace(/\/$/, '').split('/');
+          let accumulated = '';
+          parts.forEach((part, index) => {
+            accumulated += part + '/';
+            const isLast = index === parts.length - 1;
+            breadcrumbHtml += ` <span style="color: var(--text-muted);">/</span> <span style="cursor: pointer; color: ${isLast ? 'var(--accent)' : '#94a3b8'}; font-weight: ${isLast ? '600' : '400'};" onclick="navigateToFolder('${accumulated}')">${escapeHtml(part)}</span>`;
+          });
+          upBtn.style.display = 'inline-block';
+        } else {
+          upBtn.style.display = 'none';
+        }
+        breadcrumbEl.innerHTML = breadcrumbHtml;
+
+        if (rawFolders && rawFolders.length > 0) {
+          subfolderEl.innerHTML = rawFolders
+            .map(
+              (f) =>
+                `<button class="btn-sm btn-secondary" onclick="navigateToFolder('${escapeHtml(f.prefix)}')" style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.6rem; font-size: 0.78rem; border-radius: 0.35rem; background: #1e293b; border: 1px solid var(--border);">📁 ${escapeHtml(f.name)}</button>`
+            )
+            .join('');
+          subfolderEl.style.display = 'flex';
+        } else {
+          subfolderEl.innerHTML = '';
+          subfolderEl.style.display = 'none';
+        }
       }
 
       function renderMediaList() {
@@ -1116,35 +1325,9 @@
 
         let items = [...rawMediaItems];
 
-        if (searchQuery) {
-          items = items.filter((item) => {
-            const cleanName = item.key.split('/').slice(1).join('/').toLowerCase();
-            return (
-              cleanName.includes(searchQuery) || item.category.toLowerCase().includes(searchQuery)
-            );
-          });
-        }
-
-        items.sort((a, b) => {
-          if (currentSort === 'newest') {
-            return new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime();
-          } else if (currentSort === 'oldest') {
-            return new Date(a.lastModified).getTime() - new Date(b.lastModified).getTime();
-          } else if (currentSort === 'size-desc') {
-            return (b.size || 0) - (a.size || 0);
-          } else if (currentSort === 'size-asc') {
-            return (a.size || 0) - (b.size || 0);
-          } else if (currentSort === 'name-asc') {
-            const nameA = a.key.split('/').slice(1).join('/');
-            const nameB = b.key.split('/').slice(1).join('/');
-            return nameA.localeCompare(nameB);
-          }
-          return 0;
-        });
-
         if (!items.length) {
           listEl.innerHTML =
-            '<li style="color: var(--text-muted); font-size: 0.85rem; padding: 0.5rem 0;">No matching items found.</li>';
+            '<li style="color: var(--text-muted); font-size: 0.85rem; padding: 0.5rem 0;">No matching items found in this directory.</li>';
           const toolbar = document.getElementById('bulkToolbar');
           if (toolbar) toolbar.style.display = 'none';
           return;
@@ -1153,7 +1336,12 @@
         listEl.innerHTML = items
           .map((item) => {
             const categoryClass = `tag-${item.category}`;
-            const cleanName = item.key.split('/').slice(1).join('/');
+            let cleanName = item.key;
+            if (currentPrefix && cleanName.startsWith(currentPrefix)) {
+              cleanName = cleanName.slice(currentPrefix.length);
+            } else {
+              cleanName = item.key.split('/').slice(1).join('/') || item.key;
+            }
 
             return `
           <li class="media-item">
@@ -1169,7 +1357,7 @@
                 <span class="category-tag ${categoryClass}">${item.category}</span>
                 <strong>${escapeHtml(cleanName)}</strong>
                 <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
-                  ${item.size ? (item.size / (1024 * 1024)).toFixed(2) + ' MB' : 'Unknown size'} &bull; ${new Date(item.lastModified).toLocaleString()}
+                  ${item.size ? (item.size / (1024 * 1024)).toFixed(2) + ' MB' : 'Unknown size'} &bull; ${item.lastModified ? new Date(item.lastModified).toLocaleString() : 'N/A'}
                 </div>
               </div>
             </div>
@@ -1186,25 +1374,62 @@
           .join('');
       }
 
-      // Load media list from server
-      async function loadMediaList() {
+      // Load media list from server with server-side pagination & folder navigation
+      async function loadMediaList(token = null) {
+        currentContinuationToken = token;
         const listEl = document.getElementById('mediaList');
+        clearAllSelections();
+
         try {
-          const query = currentFilter ? `?category=${encodeURIComponent(currentFilter)}` : '';
-          const res = await fetch(`/api/media${query}`);
+          const params = new URLSearchParams();
+          if (currentFilter && !currentPrefix) params.set('category', currentFilter);
+          if (currentPrefix) params.set('prefix', currentPrefix);
+          params.set('delimiter', '/');
+          params.set('limit', pageSize.toString());
+          if (token) params.set('continuationToken', token);
+          if (searchQuery) params.set('search', searchQuery);
+
+          if (currentSort === 'newest') {
+            params.set('sortBy', 'lastModified');
+            params.set('sortOrder', 'desc');
+          } else if (currentSort === 'oldest') {
+            params.set('sortBy', 'lastModified');
+            params.set('sortOrder', 'asc');
+          } else if (currentSort === 'size-desc') {
+            params.set('sortBy', 'size');
+            params.set('sortOrder', 'desc');
+          } else if (currentSort === 'size-asc') {
+            params.set('sortBy', 'size');
+            params.set('sortOrder', 'asc');
+          } else if (currentSort === 'name-asc') {
+            params.set('sortBy', 'key');
+            params.set('sortOrder', 'asc');
+          }
+
+          const res = await fetch(`/api/media?${params.toString()}`);
           const data = await res.json();
 
-          if (!data.success || !data.data.length) {
-            rawMediaItems = [];
-            renderMediaList();
-            return;
+          if (!data.success) {
+            throw new Error(data.message || 'Failed to load items');
           }
 
           rawMediaItems = data.data || [];
+          rawFolders = data.folders || [];
+
+          const pagination = data.pagination || {};
+          hasMoreItems = Boolean(pagination.hasMore);
+          nextContinuationToken = pagination.nextContinuationToken || null;
+
+          document.getElementById('prevPageBtn').disabled = tokenStack.length === 0;
+          document.getElementById('nextPageBtn').disabled = !hasMoreItems;
+          document.getElementById('pageNumberDisplay').textContent = `Page ${currentPage}`;
+          document.getElementById('pageInfoText').textContent =
+            `Showing ${rawMediaItems.length} item(s) on Page ${currentPage}`;
+
+          updateFolderUI();
           renderMediaList();
-        } catch {
-          listEl.innerHTML =
-            '<li style="color: var(--danger); font-size: 0.85rem;">Failed to load items.</li>';
+        } catch (e) {
+          listEl.innerHTML = `<li style="color: var(--danger); font-size: 0.85rem;">Failed to load items: ${escapeHtml(e.message || 'Error')}</li>`;
         }
       }
 

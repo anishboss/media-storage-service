@@ -14,6 +14,9 @@ export type {
   StorageMetadata,
   CopyResult,
   MoveResult,
+  StorageFolder,
+  PaginatedListOptions,
+  PaginatedListResult,
 } from './storage/storage.interface.js';
 
 // S3 & MinIO Adapter Implementation
