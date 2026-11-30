@@ -1,0 +1,34 @@
+# ==============================================================================
+# Development Dockerfile for Local Testing & Live Reload
+# ==============================================================================
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Set development environment
+ENV NODE_ENV=development
+ENV PORT=4000
+
+# Install curl for API testing and health checks
+RUN apk add --no-cache curl
+
+# Copy dependency manifests
+COPY package*.json ./
+
+# Install all dependencies (including tsx for live reloading)
+RUN npm install
+
+# Copy configuration, source files, and web assets
+COPY tsconfig.json ./
+COPY src/ ./src/
+COPY public/ ./public/
+
+# Expose default HTTP port
+EXPOSE 4000
+
+# Container Healthcheck targeting the /health endpoint
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD curl -f http://127.0.0.1:${PORT:-4000}/health || exit 1
+
+# Start development server with live reload via tsx watch
+CMD ["npm", "run", "dev"]

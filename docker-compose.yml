@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # ----------------------------------------------------------------------------
+  # MinIO Local Object Storage (S3-compatible)
+  # ----------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: media-storage-minio
+    restart: unless-stopped
+    ports:
+      - '9000:9000' # S3 API endpoint
+      - '9001:9001' # MinIO Web Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ----------------------------------------------------------------------------
+  # Media Storage Service (Production Container)
+  # ----------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: media-storage-service
+    restart: unless-stopped
+    ports:
+      - '4000:4000'
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      STORAGE_PROVIDER: s3
+      STORAGE_BUCKET: media-store
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_REGION: us-east-1
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_FORCE_PATH_STYLE: 'true'
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  # ----------------------------------------------------------------------------
+  # Media Storage Service (Development Container with Live Reload)
+  # Usage: docker compose --profile dev up app-dev minio
+  # ----------------------------------------------------------------------------
+  app-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    container_name: media-storage-service-dev
+    profiles:
+      - dev
+    ports:
+      - '4000:4000'
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+      - /app/node_modules
+    environment:
+      PORT: 4000
+      NODE_ENV: development
+      STORAGE_PROVIDER: s3
+      STORAGE_BUCKET: media-store
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_REGION: us-east-1
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_FORCE_PATH_STYLE: 'true'
+    depends_on:
+      minio:
+        condition: service_healthy
+
+volumes:
+  minio_data:
+    driver: local
