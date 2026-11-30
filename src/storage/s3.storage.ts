@@ -26,6 +26,9 @@ import {
   StorageMetadata,
   CopyResult,
   MoveResult,
+  StorageFolder,
+  PaginatedListOptions,
+  PaginatedListResult,
 } from './storage.interface.js';
 import { detectCategory, formatBytes, MediaCategory } from '../utils/media-type.util.js';
 
@@ -343,7 +346,112 @@ export class S3StorageService implements IStorageService {
       key: item.Key || '',
       size: item.Size,
       lastModified: item.LastModified,
+      formattedSize: formatBytes(item.Size || 0),
     }));
+  }
+
+  /**
+   * Retrieves a paginated list of objects and virtual folders.
+   * Leverages S3 ListObjectsV2Command with Delimiter, ContinuationToken, and Prefix.
+   */
+  async listPaginated(options: PaginatedListOptions = {}): Promise<PaginatedListResult> {
+    const {
+      prefix,
+      delimiter,
+      continuationToken,
+      maxKeys = 25,
+      category,
+      search,
+      sortBy = 'lastModified',
+      sortOrder = 'desc',
+    } = options;
+
+    const limit = Math.min(Math.max(1, maxKeys), 1000);
+
+    let targetPrefix = prefix;
+    if (!targetPrefix && category) {
+      targetPrefix = `${category}/`;
+    }
+
+    const command = new ListObjectsV2Command({
+      Bucket: this.bucket,
+      Prefix: targetPrefix,
+      Delimiter: delimiter,
+      ContinuationToken: continuationToken,
+      MaxKeys: limit,
+    });
+
+    const response = await this.client.send(command);
+
+    // Extract virtual folders (common prefixes)
+    const folders: StorageFolder[] = (response.CommonPrefixes || [])
+      .map((cp) => {
+        const fullPrefix = cp.Prefix || '';
+        let cleanName = fullPrefix;
+        if (targetPrefix && cleanName.startsWith(targetPrefix)) {
+          cleanName = cleanName.slice(targetPrefix.length);
+        }
+        return {
+          prefix: fullPrefix,
+          name: cleanName.replace(/\/$/, ''),
+        };
+      })
+      .filter((f) => f.name.length > 0);
+
+    // Extract objects
+    let items: StorageItem[] = (response.Contents || [])
+      .filter((item) => item.Key && (!delimiter || !item.Key.endsWith('/')))
+      .map((item) => ({
+        key: item.Key || '',
+        size: item.Size,
+        lastModified: item.LastModified,
+        formattedSize: formatBytes(item.Size || 0),
+      }));
+
+    // In-memory search filtering if specified
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      items = items.filter((item) => item.key.toLowerCase().includes(q));
+    }
+
+    // Sort items
+    if (sortBy) {
+      items.sort((a, b) => {
+        let cmp = 0;
+        if (sortBy === 'lastModified') {
+          const timeA = a.lastModified ? new Date(a.lastModified).getTime() : 0;
+          const timeB = b.lastModified ? new Date(b.lastModified).getTime() : 0;
+          cmp = timeA - timeB;
+        } else if (sortBy === 'size') {
+          cmp = (a.size || 0) - (b.size || 0);
+        } else if (sortBy === 'key') {
+          cmp = a.key.localeCompare(b.key);
+        }
+        return sortOrder === 'asc' ? cmp : -cmp;
+      });
+    }
+
+    return {
+      items,
+      folders,
+      limit,
+      hasMore: Boolean(response.IsTruncated),
+      continuationToken,
+      nextContinuationToken: response.NextContinuationToken,
+      totalCount: response.KeyCount,
+    };
+  }
+
+  /**
+   * Retrieves virtual folder directories under a given prefix.
+   */
+  async getFolders(prefix?: string): Promise<StorageFolder[]> {
+    const result = await this.listPaginated({
+      prefix,
+      delimiter: '/',
+      maxKeys: 1000,
+    });
+    return result.folders;
   }
 
   /**

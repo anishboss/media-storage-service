@@ -89,6 +89,9 @@ export function createMediaRouter(options?: CreateMediaRouterOptions): Router {
   // Storage analytics and statistics breakdown
   router.get('/stats', controller.getStats);
 
+  // Virtual folders explorer
+  router.get('/folders', controller.getFolders);
+
   // View / Stream media
   router.get('/:key/view', controller.viewOrStreamMedia);
   router.get('/:key/stream', controller.viewOrStreamMedia);
