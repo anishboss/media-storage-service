@@ -40,6 +40,11 @@ http://127.0.0.1:9000        s3.amazonaws.com
 media-storage-service/
 ├── .env                              # Active configuration
 ├── .env.example                      # Template demonstrating MinIO vs AWS S3
+├── .dockerignore                     # Docker build exclusion rules
+├── Dockerfile                        # Multi-stage production container
+├── Dockerfile.local                  # Live-reload local development container
+├── docker-compose.yml                # Production Compose stack with MinIO
+├── docker-compose.local.yml          # Development Compose stack with MinIO
 ├── package.json
 ├── tsconfig.json
 ├── features/                         # Dedicated feature documentation & tracker
@@ -107,6 +112,54 @@ Visit **`http://localhost:4000`** in your browser to test:
 - Direct and Presigned uploads for files, images, and videos.
 - Inline image rendering and document downloads.
 - Video streaming with HTTP 206 range seeking.
+
+---
+
+## 🐳 Docker Deployment & Containerization
+
+The service includes hardened production and local development Docker environments with zero-code MinIO integration:
+
+### 1. Run Complete Stack with Docker Compose
+
+To launch MinIO storage + Media Storage Service + Web Test Console instantly:
+
+```bash
+# Production stack
+docker compose up -d
+
+# Development stack (with hot reload & mounted code)
+docker compose -f docker-compose.local.yml up
+```
+
+- **Web Test Console**: `http://localhost:4000`
+- **MinIO S3 Endpoint**: `http://localhost:9000`
+- **MinIO Web Console**: `http://localhost:9001` (Credentials: `minioadmin` / `minioadmin`)
+
+### 2. Standalone Production Container (`Dockerfile`)
+
+Multi-stage minimal Alpine image running under unprivileged user `node`:
+
+```bash
+# Build production image
+npm run docker:build
+
+# Run container with environment file
+npm run docker:run
+```
+
+### 3. Standalone Development Container (`Dockerfile.local`)
+
+Container configured with `tsx watch` for active feature development:
+
+```bash
+# Build local dev image
+npm run docker:local:build
+
+# Run with local source mounted for live code edits
+npm run docker:local:run
+```
+
+For deep-dive documentation on container architecture, health checks, and networking, see [features/12-docker-containerization-and-deployment.md](./features/12-docker-containerization-and-deployment.md).
 
 ---
 
