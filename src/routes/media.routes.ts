@@ -31,6 +31,9 @@ router.get('/', MediaController.listMedia);
 // Storage analytics and statistics breakdown
 router.get('/stats', MediaController.getStats);
 
+// Virtual folders explorer
+router.get('/folders', MediaController.getFolders);
+
 // View inline (images, PDFs) or stream (videos/audio with HTTP 206 Range seeking)
 router.get('/:key/view', MediaController.viewOrStreamMedia);
 

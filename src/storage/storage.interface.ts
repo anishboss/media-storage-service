@@ -47,6 +47,34 @@ export interface StorageItem {
   size?: number;
   lastModified?: Date;
   contentType?: string;
+  formattedSize?: string;
+}
+
+export interface StorageFolder {
+  prefix: string;
+  name: string;
+  itemCount?: number;
+}
+
+export interface PaginatedListOptions {
+  prefix?: string;
+  delimiter?: string;
+  continuationToken?: string;
+  maxKeys?: number;
+  category?: MediaCategory;
+  search?: string;
+  sortBy?: 'key' | 'size' | 'lastModified';
+  sortOrder?: 'asc' | 'desc';
+}
+
+export interface PaginatedListResult {
+  items: StorageItem[];
+  folders: StorageFolder[];
+  limit: number;
+  hasMore: boolean;
+  totalCount?: number;
+  continuationToken?: string;
+  nextContinuationToken?: string;
 }
 
 export interface StorageCategoryStats {
@@ -122,4 +150,6 @@ export interface IStorageService {
   exists(key: string): Promise<boolean>;
   copy(sourceKey: string, destinationKey: string): Promise<CopyResult>;
   move(sourceKey: string, destinationKey: string): Promise<MoveResult>;
+  listPaginated(options?: PaginatedListOptions): Promise<PaginatedListResult>;
+  getFolders(prefix?: string): Promise<StorageFolder[]>;
 }

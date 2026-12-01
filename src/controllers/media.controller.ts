@@ -240,16 +240,33 @@ export class MediaController {
   };
 
   /**
-   * 6. List Media
+   * 6. List Media (with Pagination, Prefix, Delimiter, and Search support)
    */
   public listMedia = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const category = req.query.category as string | undefined;
-      const prefix = category ? `${category}/` : undefined;
+      const category = req.query.category as MediaCategory | undefined;
+      const prefix = req.query.prefix as string | undefined;
+      const delimiter = req.query.delimiter as string | undefined;
+      const continuationToken = (req.query.continuationToken || req.query.cursor) as
+        string | undefined;
+      const limitStr = (req.query.limit || req.query.maxKeys) as string | undefined;
+      const limit = limitStr ? parseInt(limitStr, 10) : undefined;
+      const search = req.query.search as string | undefined;
+      const sortBy = req.query.sortBy as 'key' | 'size' | 'lastModified' | undefined;
+      const sortOrder = req.query.sortOrder as 'asc' | 'desc' | undefined;
 
-      const items = await this.service.list(prefix);
+      const result = await this.service.listPaginated({
+        category,
+        prefix,
+        delimiter,
+        continuationToken,
+        maxKeys: limit,
+        search,
+        sortBy,
+        sortOrder,
+      });
 
-      const formatted = items.map((item) => {
+      const formatted = result.items.map((item) => {
         const itemCategory = detectCategory(undefined, item.key);
         const encodedKey = encodeURIComponent(item.key);
 
@@ -266,7 +283,36 @@ export class MediaController {
         success: true,
         count: formatted.length,
         filter: category || 'all',
+        prefix: prefix || '',
+        folders: result.folders,
+        pagination: {
+          limit: result.limit,
+          hasMore: result.hasMore,
+          continuationToken: result.continuationToken || null,
+          nextContinuationToken: result.nextContinuationToken || null,
+          totalCount: result.totalCount,
+        },
         data: formatted,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /**
+   * 6b. Get Virtual Folders
+   * GET /api/media/folders?prefix=...
+   */
+  public getFolders = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const prefix = (req.query.prefix as string) || undefined;
+      const folders = await this.service.getFolders(prefix);
+
+      res.status(200).json({
+        success: true,
+        currentPrefix: prefix || '',
+        count: folders.length,
+        data: folders,
       });
     } catch (error) {
       next(error);
@@ -631,6 +677,8 @@ export class MediaController {
     MediaController.defaultController.getPresignedDownloadUrl(req, res, next);
   public static listMedia = (req: Request, res: Response, next: NextFunction) =>
     MediaController.defaultController.listMedia(req, res, next);
+  public static getFolders = (req: Request, res: Response, next: NextFunction) =>
+    MediaController.defaultController.getFolders(req, res, next);
   public static deleteMedia = (req: Request, res: Response, next: NextFunction) =>
     MediaController.defaultController.deleteMedia(req, res, next);
   public static getStats = (req: Request, res: Response, next: NextFunction) =>
